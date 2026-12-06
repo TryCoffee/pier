@@ -114,6 +114,10 @@ Traps it handles:
   `discarded wl_pointer#N.leave`.
 - **A session bus without service activation:** otherwise portals and kactivitymanagerd start inside
   the test and abort at teardown, which leaves crash reports on the real desktop.
+- **KWin itself on private config, state and cache folders.** KWin hosts the global-shortcut service:
+  on your real folders a test KWin rewrites `~/.config/kglobalshortcutsrc` (your shortcuts, in KWin's
+  default order) and `~/.config/kwinoutputconfig.json` (your monitor layout). On your real session bus
+  it would even switch your desktop's KWin shortcuts off when it exits.
 - Qt logs to the journal when stderr isn't a terminal: `QT_FORCE_STDERR_LOGGING=1` (set by the session).
   `QT_LOGGING_RULES='qt.qpa.wayland.input=true;qt.quick.hover.trace=true'` traces enter, leave and hover.
 

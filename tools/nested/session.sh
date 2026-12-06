@@ -11,8 +11,8 @@ HT=${3:-900}
 HERE=$(dirname "$(realpath "$0")")
 BUILD=$(realpath "$HERE/../../build")
 if [ -e "$H" ]; then echo "$H exists: use a fresh run dir" >&2; exit 1; fi
-mkdir -p "$H/config"
-cp -a ~/.config/kdeglobals ~/.config/pierrc ~/.config/kdedefaults "$H/config/" 2>/dev/null || true
+mkdir -p "$H/config" "$H/state" "$H/cache"
+cp -a ~/.config/kdeglobals ~/.config/kwinrc ~/.config/pierrc ~/.config/kdedefaults "$H/config/" 2>/dev/null || true
 # a session bus that cannot start services: else portals and kactivitymanagerd start inside the test
 # and crash at teardown (crash dumps and DrKonqi notices on the real desktop)
 grep -v standard_session_servicedirs /usr/share/dbus-1/session.conf > "$H/noactivate.conf"
@@ -21,17 +21,18 @@ mkfifo "$H/ctl" "$H/ack"
 cat > "$H/loop.sh" <<EOF
 #!/bin/bash
 export XDG_CONFIG_HOME="$H/config" XDG_CONFIG_DIRS="$H/config/kdedefaults:/etc/xdg" QT_FORCE_STDERR_LOGGING=1
-export H="$H" PIER_FI_PROTO="$H/proto"
+export H="$H" PIER_FI_PROTO="$H/proto" PIER_NESTED_RUN="$H"
 export FI="$HERE/fakeinput.py \$WAYLAND_DISPLAY"
 shot() { spectacle -b -n -f -o "$H/\$1.png" >/dev/null 2>&1; }
 activeshot() { spectacle -b -n -a -o "$H/\$1.png" >/dev/null 2>&1; }
-# Everything started in here carries XDG_CONFIG_HOME=RUN_DIR/config: end exactly those processes
-# (by environment, not by name: the real dock is also called pier).
+# Everything started in here carries PIER_NESTED_RUN=RUN_DIR (KWin and the bus do not: they must
+# outlive this loop): end exactly those processes, by environment, not by name (the real dock is
+# also called pier).
 cleanup() {
   for e in /proc/[0-9]*/environ; do
     p=\${e#/proc/}; p=\${p%/environ}
     [ "\$p" = "\$\$" ] && continue
-    if tr '\0' '\n' 2>/dev/null < "\$e" | grep -qxF "XDG_CONFIG_HOME=$H/config"; then kill "\$p" 2>/dev/null || true; fi
+    if tr '\0' '\n' 2>/dev/null < "\$e" | grep -qxF "PIER_NESTED_RUN=$H"; then kill "\$p" 2>/dev/null || true; fi
   done
 }
 # One injector for the whole session: it keeps the seat's only pointer device present. Without it
@@ -47,7 +48,11 @@ while true; do
 done
 EOF
 chmod +x "$H/loop.sh"
-env -u XDG_SESSION_ID -u WAYLAND_DISPLAY -u DISPLAY timeout 3600 \
-  dbus-run-session --config-file="$H/noactivate.conf" -- \
+# KWin itself also runs on the private config/state/cache: it hosts the global-shortcut service and
+# would otherwise rewrite the real ~/.config/kglobalshortcutsrc (default key order),
+# ~/.local/state/kglobalshortcutsstaterc and ~/.config/kwinoutputconfig.json (the monitor layout).
+env -u XDG_SESSION_ID -u WAYLAND_DISPLAY -u DISPLAY \
+  XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_CACHE_HOME="$H/cache" \
+  timeout 3600 dbus-run-session --config-file="$H/noactivate.conf" -- \
   env KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen \
   --socket "pier-test-$$" --width "$W" --height "$HT" --exit-with-session "$H/loop.sh" > "$H/kwin.log" 2>&1
