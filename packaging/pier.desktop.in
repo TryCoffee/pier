@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Pier
+Comment=macOS-style dock for Plasma
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/pier
+Icon=preferences-desktop
+NoDisplay=true

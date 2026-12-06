@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dock Settings
+GenericName=Pier dock settings
+Comment=Size, zoom and behaviour of the Pier dock
+Exec=@CMAKE_INSTALL_FULL_BINDIR@/pier --settings
+Icon=preferences-desktop
+Categories=Qt;KDE;Settings;DesktopSettings;
+Keywords=dock;pier;magnification;zoom;

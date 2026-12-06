@@ -1,0 +1,12 @@
+[Unit]
+Description=Pier dock (macOS-style dock for Plasma)
+PartOf=graphical-session.target
+After=plasma-plasmashell.service
+
+[Service]
+ExecStart=%h/.local/bin/pier
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=plasma-workspace.target

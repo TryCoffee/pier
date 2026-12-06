@@ -1,0 +1,4 @@
+build/
+.cache/
+# local test-run screenshots and logs (the README images live in docs/)
+screenshots/
