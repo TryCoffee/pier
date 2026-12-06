@@ -2,7 +2,8 @@
 
 A macOS-style dock for KDE Plasma 6 on Wayland, written in C++ (Qt 6 and KDE Frameworks). Smooth
 magnification that does not shake, KDE's own task model underneath, a dock that slides away from
-windows, and a settings window that applies changes while you drag.
+windows, a *True Glass* shelf (liquid glass, drawn by a small KWin effect that comes with it), and a
+settings window that applies changes while you drag.
 
 ![Pier on the Archipelago wallpaper](docs/desktop.jpg)
 
@@ -38,8 +39,9 @@ positions are never rounded, and the frame loop stops completely when the dock i
   **Middle click:** new window. **Right click:** New Window, Keep in Dock / Remove from Dock, Close,
   Dock Settings. **Drag** a pinned icon sideways to reorder.
 - Launch bounce, attention bounce, running dots, name labels.
-- **Glass shelf:** coloured from the Plasma colour scheme, KWin blur behind the shelf only. Clicks outside
-  the shelf and icons fall through to the windows below.
+- **Two shelf styles:** *Frosted*, coloured from the Plasma colour scheme with KWin's blur behind the
+  shelf only, or [*True Glass*](#true-glass). Clicks outside the shelf and icons fall through to the
+  windows below.
 - **Dodges windows** (default): slides away when a window covers the dock's spot on this screen, desktop
   and activity; comes back when the spot is free or when you push the pointer against the bottom edge;
   stays up while its menu is open, during a drag, or while an app wants attention. Or **always visible**,
@@ -47,6 +49,27 @@ positions are never rounded, and the frame loop stops completely when the dock i
 - **Survives monitors dropping off** (DisplayPort power saving, replugs): it puts itself back once the
   outputs settle, on the monitor you chose or the primary one.
 - **Follows icon theme switches** live, and tells KWin where its icons are for minimise animations.
+
+## True Glass
+
+![The same dock, Frosted and True Glass](docs/true-glass.png)
+
+Liquid glass for the shelf: the desktop bends at its rounded edges (with a touch of colour separation),
+the middle stays clear under a light blur, and a specular line runs along the rim, brightest where it
+faces the light. Choose it in Dock Settings under *Shelf*, *Style*.
+
+A Wayland app never sees what is behind its own window, so the dock can't bend its backdrop itself; the
+compositor can. `effect/` is a small KWin effect, *Pier True Glass*, and Pier tells it over D-Bus where
+the shelf is. It draws behind the dock's own surface only: not behind its menus, tooltips or dialogs,
+and not behind any other app. While the effect isn't running the shelf stays Frosted, and the dock
+switches by itself when the effect is turned on or off in *System Settings*, *Desktop Effects*.
+
+The glass follows the shelf through the zoom and the slide: in a measured sweep, 108 of 109 shelf
+updates reached KWin within 2 ms of the dock frame they belong to.
+
+The effect only runs in the exact KWin version it was built against (KWin's effect API has no stable
+ABI, and a mismatched effect could crash the compositor). After a KWin update it stays off, with a line
+in the journal, and the dock stays Frosted until you rebuild and reinstall it. See [Install](#install).
 
 ## Settings
 
@@ -59,7 +82,8 @@ pinned apps.
 
 Everything lives in `~/.config/pierrc`, group `[General]`: `launchers` (written when you pin, unpin or
 reorder), `iconSize` 48, `maxScale` 1.8, `reach` 2.6 (icons), `spacing` 6, `capsulePadding` 7,
-`bottomMargin` 6, `shelfOpacity` 0.58, `screen` (an output name such as `DP-1`; empty = the primary
+`bottomMargin` 6, `shelfOpacity` 0.58 (with True Glass: how strongly the glass is tinted),
+`shelfStyle` (`frosted` or `glass`), `screen` (an output name such as `DP-1`; empty = the primary
 monitor), `noGrouping` (app ids whose windows are never grouped), `visibility` (`dodge` or `always`).
 Values are clamped on load, so a bad hand edit can't break the layout. A hand edit applies live when
 written with `--notify` (`kwriteconfig6 --file pierrc --group General --key iconSize --notify 56`),
@@ -68,8 +92,8 @@ otherwise after a restart.
 ## Install
 
 Requirements (Arch package names): `cmake`, `qt6-base`, `qt6-declarative`, `kconfig`, `kwindowsystem`,
-`kio`, `kirigami`, `qqc2-desktop-style`, `layer-shell-qt`, `plasma-workspace` (for the task model).
-Tested with Plasma 6.8 on Wayland.
+`kio`, `kirigami`, `qqc2-desktop-style`, `layer-shell-qt`, `plasma-workspace` (for the task model), and
+for True Glass `kwin` (its development files come with the package). Tested with Plasma 6.8 on Wayland.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=$HOME/.local
@@ -84,6 +108,18 @@ itself, hidden, and *Dock Settings*). Start it with your session and restart it 
 install -Dm644 packaging/pier.service ~/.config/systemd/user/pier.service
 systemctl --user enable --now pier.service
 ```
+
+**True Glass** is built along with the dock whenever KWin's development files are found
+(`-DPIER_TRUEGLASS=OFF` skips it). KWin loads effects from Qt's plugin folder, so with a `~/.local`
+prefix install the effect there yourself and load it, no logout needed:
+
+```sh
+sudo install -Dm755 build/effect/pier_trueglass.so /usr/lib/qt6/plugins/kwin/effects/plugins/pier_trueglass.so
+qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect pier_trueglass
+```
+
+Repeat both after every KWin update (`cmake --build build` first). To remove it: delete the file, then
+`qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect pier_trueglass`.
 
 Logs: `journalctl --user -u pier`. Pier goes well with the
 [Archipelago theme](https://github.com/TryCoffee/archipelago-kde), whose top bar it complements.
@@ -118,7 +154,11 @@ Traps it handles:
   on your real folders a test KWin rewrites `~/.config/kglobalshortcutsrc` (your shortcuts, in KWin's
   default order) and `~/.config/kwinoutputconfig.json` (your monitor layout). On your real session bus
   it would even switch your desktop's KWin shortcuts off when it exits.
-- Qt logs to the journal when stderr isn't a terminal: `QT_FORCE_STDERR_LOGGING=1` (set by the session).
+- Qt logs to the journal when stderr isn't a terminal: `QT_FORCE_STDERR_LOGGING=1` (set by the session,
+  for KWin too, so `RUN_DIR/kwin.log` has the test KWin's own lines, effects included).
+- **True Glass in the test KWin:** put the built effect in a folder of its own as
+  `kwin/effects/plugins/pier_trueglass.so` and start the session with `QT_PLUGIN_PATH` pointing at that
+  folder. The effect is on by default, so it loads with the test KWin; your real KWin never sees it.
   `QT_LOGGING_RULES='qt.qpa.wayland.input=true;qt.quick.hover.trace=true'` traces enter, leave and hover.
 
 Scripted runs without input: `pier --demo DIR` replaces the pointer with a sweep and saves frames plus
@@ -127,4 +167,7 @@ every frame's geometry (`frames.json`); `pier --demo-dodge DIR` logs hide and sh
 
 ## Licence
 
-GPL-3.0-or-later, see [LICENSE](LICENSE).
+GPL-3.0-or-later, see [LICENSE](LICENSE). The blur shaders in `effect/shaders` come from KWin
+(GPL-2.0-or-later); the refraction in `glass.frag` follows the approach of
+[Better Blur DX](https://github.com/xarblu/kwin-effects-better-blur-dx)'s refraction pass (GPL-3.0). The True Glass screenshot uses the *Colorful Cups* wallpaper by Dmitri Popov, from
+KDE Plasma (LGPL-3.0).

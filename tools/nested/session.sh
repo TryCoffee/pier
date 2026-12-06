@@ -54,5 +54,5 @@ chmod +x "$H/loop.sh"
 env -u XDG_SESSION_ID -u WAYLAND_DISPLAY -u DISPLAY \
   XDG_CONFIG_HOME="$H/config" XDG_STATE_HOME="$H/state" XDG_CACHE_HOME="$H/cache" \
   timeout 3600 dbus-run-session --config-file="$H/noactivate.conf" -- \
-  env KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 kwin_wayland --virtual --no-lockscreen \
+  env KWIN_WAYLAND_NO_PERMISSION_CHECKS=1 QT_FORCE_STDERR_LOGGING=1 kwin_wayland --virtual --no-lockscreen \
   --socket "pier-test-$$" --width "$W" --height "$HT" --exit-with-session "$H/loop.sh" > "$H/kwin.log" 2>&1

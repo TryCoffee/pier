@@ -1,0 +1,14 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "TryCoffee"
+            }
+        ],
+        "Category": "Appearance",
+        "Description": "Liquid glass behind the Pier dock's shelf: refraction at the rim, blur and a specular edge. Only affects Pier.",
+        "EnabledByDefault": true,
+        "License": "GPL-3.0-or-later",
+        "Name": "Pier True Glass"
+    }
+}

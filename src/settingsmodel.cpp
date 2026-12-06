@@ -3,6 +3,11 @@
 
 #include <KConfigGroup>
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+
 #include <QGuiApplication>
 #include <QScreen>
 
@@ -17,6 +22,31 @@ SettingsModel::SettingsModel(QObject *parent)
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(120);
     connect(&m_saveTimer, &QTimer::timeout, this, &SettingsModel::save);
+
+    // is the True Glass effect loaded in KWin? (the window says so next to the style choice)
+    checkGlass();
+    const QString path = QStringLiteral("/PierTrueGlass"), iface = QStringLiteral("io.github.trycoffee.Pier.TrueGlass");
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.KWin"), path, iface, QStringLiteral("started"), this, SLOT(checkGlass()));
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.KWin"), path, iface, QStringLiteral("stopped"), this, SLOT(onGlassStopped()));
+}
+
+void SettingsModel::onGlassStopped()
+{
+    m_glassAvailable = false;
+    Q_EMIT trueGlassAvailableChanged();
+}
+
+void SettingsModel::checkGlass()
+{
+    const auto call = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/PierTrueGlass"),
+                                                     QStringLiteral("io.github.trycoffee.Pier.TrueGlass"), QStringLiteral("version"));
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        const QDBusPendingReply<uint> reply = *w;
+        m_glassAvailable = reply.isValid();
+        Q_EMIT trueGlassAvailableChanged();
+        w->deleteLater();
+    });
 }
 
 SettingsModel::~SettingsModel()
@@ -56,6 +86,15 @@ void SettingsModel::setDodge(bool v)
 {
     if (m_c.dodge != v) {
         m_c.dodge = v;
+        Q_EMIT changed();
+        m_saveTimer.start();
+    }
+}
+
+void SettingsModel::setTrueGlass(bool v)
+{
+    if (m_c.trueGlass != v) {
+        m_c.trueGlass = v;
         Q_EMIT changed();
         m_saveTimer.start();
     }

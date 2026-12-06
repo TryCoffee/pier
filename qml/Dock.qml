@@ -79,8 +79,9 @@ Window {
             width: (root.f, root.layout.contentRight - root.layout.contentLeft + 2 * root.backend.capsulePadding)
             height: root.backend.capsuleHeight
             radius: Math.min(height * 0.32, 18)
-            color: Qt.rgba(pal.window.r, pal.window.g, pal.window.b, root.backend.shelfOpacity)
-            border.width: 1
+            // True Glass: the KWin effect draws the shelf, so no fill or border of our own
+            color: root.backend.glassActive ? "transparent" : Qt.rgba(pal.window.r, pal.window.g, pal.window.b, root.backend.shelfOpacity)
+            border.width: root.backend.glassActive ? 0 : 1
             border.color: Qt.rgba(1, 1, 1, 0.13)
             antialiasing: true
 

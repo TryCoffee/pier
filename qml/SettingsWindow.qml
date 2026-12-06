@@ -104,6 +104,24 @@ QQC2.ApplicationWindow {
                     Kirigami.FormData.isSection: true
                     Kirigami.FormData.label: "Shelf"
                 }
+                QQC2.ComboBox {
+                    Kirigami.FormData.label: "Style:"
+                    Layout.fillWidth: true
+                    model: ["Frosted", "True Glass"]
+                    currentIndex: win.settings.trueGlass ? 1 : 0
+                    onActivated: index => win.settings.trueGlass = (index === 1)
+                }
+                QQC2.Label {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 24
+                    wrapMode: Text.WordWrap
+                    font: Kirigami.Theme.smallFont
+                    opacity: 0.7
+                    text: !win.settings.trueGlass
+                        ? "Blurred, tinted with the colour scheme."
+                        : win.settings.trueGlassAvailable
+                            ? "Liquid glass: the desktop bends at the shelf's edges. Drawn by KWin (the Pier True Glass effect)."
+                            : "Needs the Pier True Glass KWin effect, which is not loaded; the shelf stays frosted until it is."
+                }
                 ValueSlider {
                     Kirigami.FormData.label: "Opacity:"
                     from: 0; to: 1; stepSize: 0.02

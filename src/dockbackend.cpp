@@ -12,6 +12,12 @@
 #include <taskmanager/virtualdesktopinfo.h>
 
 #include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
+#include <QGuiApplication>
+#include <QPalette>
 #include <KIO/CommandLauncherJob>
 
 #include <QCoreApplication>
@@ -97,6 +103,18 @@ DockBackend::DockBackend(DockLayout *layout, const Settings &settings, QObject *
     // Icon theme switched (System Settings, plasma-changeicons): KIconLoader announces it on the bus.
     QDBusConnection::sessionBus().connect(QString(), QStringLiteral("/KIconLoader"), QStringLiteral("org.kde.KIconLoader"),
                                           QStringLiteral("iconChanged"), this, SLOT(onIconThemeChanged()));
+
+    // True Glass: find the effect now, and again whenever KWin (re)starts
+    auto *kwinWatcher = new QDBusServiceWatcher(QStringLiteral("org.kde.KWin"), QDBusConnection::sessionBus(),
+                                                QDBusServiceWatcher::WatchForRegistration, this);
+    connect(kwinWatcher, &QDBusServiceWatcher::serviceRegistered, this, &DockBackend::checkGlass);
+    // and when the effect is switched on or off in Desktop Effects
+    const QString glassPath = QStringLiteral("/PierTrueGlass"), glassIface = QStringLiteral("io.github.trycoffee.Pier.TrueGlass");
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.KWin"), glassPath, glassIface, QStringLiteral("started"), this,
+                                          SLOT(checkGlass()));
+    QDBusConnection::sessionBus().connect(QStringLiteral("org.kde.KWin"), glassPath, glassIface, QStringLiteral("stopped"), this,
+                                          SLOT(onGlassStopped()));
+    checkGlass();
 
     // Dodge: a second, windows-only model of what is on this desktop/activity/screen, not minimised.
     // Always there, so dodging can be switched on and off live from the settings window.
@@ -279,6 +297,14 @@ void DockBackend::setAppearance(const Settings &settings)
     m_settings.bottomMargin = settings.bottomMargin;
     m_settings.shelfOpacity = settings.shelfOpacity;
     m_settings.dodge = settings.dodge;
+    if (m_settings.trueGlass != settings.trueGlass) {
+        m_settings.trueGlass = settings.trueGlass;
+        Q_EMIT glassActiveChanged();
+        if (m_settings.trueGlass) {
+            checkGlass(); // installed or loaded since the last look?
+        }
+    }
+    m_lastGlass = QRectF(); // the tint follows the opacity: send again
     if (m_settings.noGrouping != settings.noGrouping) {
         m_settings.noGrouping = settings.noGrouping;
         m_tasks->setGroupingAppIdBlacklist(m_settings.noGrouping);
@@ -354,6 +380,7 @@ void DockBackend::updateRegions()
             m_lastMask = strip;
             m_window->setMask(QRegion(strip));
             KWindowEffects::enableBlurBehind(m_window, false);
+            clearGlass();
         }
         return;
     }
@@ -376,11 +403,92 @@ void DockBackend::updateRegions()
     m_lastMask = input.boundingRect();
     m_window->setMask(input);
 
-    // KWin blurs only behind the rounded capsule
-    QPainterPath path;
     const double radius = std::min(capsuleHeight() * 0.32, 18.0);
+    if (glassActive()) {
+        // True Glass: the KWin effect draws the shelf (it blurs and bends the backdrop itself)
+        if (!m_glassSent) {
+            KWindowEffects::enableBlurBehind(m_window, false);
+        }
+        sendGlass(capsule, radius);
+        return;
+    }
+    clearGlass();
+    // Frosted: KWin blurs only behind the rounded capsule
+    QPainterPath path;
     path.addRoundedRect(capsule, radius, radius);
     KWindowEffects::enableBlurBehind(m_window, true, QRegion(path.toFillPolygon().toPolygon()));
+}
+
+namespace
+{
+QDBusMessage glassCall(const QString &method)
+{
+    return QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"), QStringLiteral("/PierTrueGlass"),
+                                          QStringLiteral("io.github.trycoffee.Pier.TrueGlass"), method);
+}
+} // namespace
+
+void DockBackend::checkGlass()
+{
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(glassCall(QStringLiteral("version"))), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        const QDBusPendingReply<uint> reply = *w;
+        setGlassAvailable(reply.isValid());
+        w->deleteLater();
+    });
+}
+
+void DockBackend::onGlassStopped()
+{
+    m_glassSent = false; // the effect forgot it with everything else
+    setGlassAvailable(false);
+}
+
+void DockBackend::setGlassAvailable(bool available)
+{
+    if (available == m_glassAvailable) {
+        return;
+    }
+    m_glassAvailable = available;
+    m_glassSent = false;
+    m_lastGlass = QRectF();
+    qInfo("pier: True Glass effect %s", available ? "found" : "not loaded (shelf stays frosted)");
+    Q_EMIT glassActiveChanged();
+    m_lastMask = QRect();
+    updateRegions();
+}
+
+void DockBackend::sendGlass(const QRectF &shelf, double radius)
+{
+    if (m_glassSent && shelf == m_lastGlass && radius == m_lastGlassRadius) {
+        return;
+    }
+    m_lastGlass = shelf;
+    m_lastGlassRadius = radius;
+    m_glassSent = true;
+    // a light tint of the colour scheme's window colour over the glass
+    const QColor tint = QGuiApplication::palette().color(QPalette::Window);
+    auto call = glassCall(QStringLiteral("setGlass"));
+    // D-Bus has no float: QColor's components go as doubles
+    call << shelf.x() << shelf.y() << shelf.width() << shelf.height() << radius << double(tint.redF()) << double(tint.greenF())
+         << double(tint.blueF()) << m_settings.shelfOpacity * 0.35;
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        if (w->isError()) {
+            setGlassAvailable(false); // effect unloaded: frosted again, look again when KWin restarts
+        }
+        w->deleteLater();
+    });
+}
+
+void DockBackend::clearGlass()
+{
+    if (!m_glassSent) {
+        return;
+    }
+    m_glassSent = false;
+    m_lastGlass = QRectF();
+    QDBusConnection::sessionBus().call(glassCall(QStringLiteral("clearGlass")), QDBus::NoBlock);
 }
 
 void DockBackend::activate(int row, QQuickItem *delegate)

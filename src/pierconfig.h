@@ -19,6 +19,7 @@ struct PierConfig {
     double capsulePadding = 7.0; // between icons and the shelf edge, px
     double bottomMargin = 6.0;   // between the shelf and the screen edge, px
     double shelfOpacity = 0.58;  // shelf background opacity, 0..1
+    bool trueGlass = false;      // "shelfStyle": glass (True Glass, drawn by the pier_trueglass KWin effect) | frosted
     // behaviour
     bool dodge = true;           // "visibility": dodge (hide under windows) | always
     QString screen;              // output name, empty = the primary screen

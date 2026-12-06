@@ -36,6 +36,7 @@ class DockBackend : public QObject
     Q_PROPERTY(qreal bottomMargin READ bottomMargin NOTIFY metricsChanged)
     Q_PROPERTY(qreal headroom READ headroom NOTIFY metricsChanged)
     Q_PROPERTY(qreal shelfOpacity READ shelfOpacity NOTIFY metricsChanged)
+    Q_PROPERTY(bool glassActive READ glassActive NOTIFY glassActiveChanged)
     Q_PROPERTY(int draggingRow READ draggingRow NOTIFY draggingRowChanged)
     Q_PROPERTY(bool overlapped READ overlapped NOTIFY overlappedChanged)
     Q_PROPERTY(int iconEpoch READ iconEpoch NOTIFY iconEpochChanged)
@@ -49,6 +50,7 @@ public:
         QString screen;               // output name, empty = primary
         bool dodge = true;            // hide while a window covers the dock ("visibility=dodge")
         double shelfOpacity = 0.58;   // shelf background opacity
+        bool trueGlass = false;       // "shelfStyle=glass": the pier_trueglass KWin effect draws the shelf
     };
 
     DockBackend(DockLayout *layout, const Settings &settings, QObject *parent = nullptr);
@@ -100,13 +102,21 @@ Q_SIGNALS:
     void overlappedChanged();
     void iconEpochChanged();
     void metricsChanged();
+    void glassActiveChanged();
 
 private Q_SLOTS:
     void onIconThemeChanged();
+    void checkGlass();       // ask the True Glass effect whether it is there
+    void onGlassStopped();   // it announced it is unloading
 
 private:
     void rebuildSlots();
     void updateRegions();
+    // True Glass: the shelf is drawn by the pier_trueglass KWin effect, told over D-Bus where it is
+    bool glassActive() const { return m_settings.trueGlass && m_glassAvailable; }
+    void setGlassAvailable(bool available);
+    void sendGlass(const QRectF &shelf, double radius);
+    void clearGlass();
     void saveLaunchers();
     void updateTrash();
     bool isPinned(int row) const;
@@ -137,6 +147,10 @@ private:
     int m_menusOpen = 0;
     int m_iconEpoch = 0;
     QTimer m_iconTimer;    // KIconLoader announces a theme switch once per icon group: act once
+    bool m_glassAvailable = false; // the effect answered
+    bool m_glassSent = false;      // the effect currently draws our shelf
+    QRectF m_lastGlass;
+    double m_lastGlassRadius = 0;
 };
 
 } // namespace pier

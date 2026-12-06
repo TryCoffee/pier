@@ -343,6 +343,7 @@ int main(int argc, char **argv)
         s.capsulePadding = c.capsulePadding;
         s.bottomMargin = c.bottomMargin;
         s.shelfOpacity = c.shelfOpacity;
+        s.trueGlass = c.trueGlass;
         s.screen = screenOverride.isEmpty() ? c.screen : screenOverride;
         // "dodge": hide while a window covers the dock (no reserved space); "always": reserves space
         s.dodge = c.dodge;

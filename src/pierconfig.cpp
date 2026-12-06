@@ -32,6 +32,7 @@ PierConfig PierConfig::load(const KConfigGroup &g)
     c.bottomMargin = std::clamp(g.readEntry("bottomMargin", d.bottomMargin), 0.0, 40.0);
     c.shelfOpacity = std::clamp(g.readEntry("shelfOpacity", d.shelfOpacity), 0.0, 1.0);
     c.dodge = g.readEntry("visibility", QStringLiteral("dodge")) != QLatin1String("always");
+    c.trueGlass = g.readEntry("shelfStyle", QStringLiteral("frosted")) == QLatin1String("glass");
     c.screen = g.readEntry("screen", QString());
     c.launchers = g.readEntry("launchers", defaultLaunchers());
     c.noGrouping = g.readEntry("noGrouping", QStringList());
@@ -49,6 +50,7 @@ void PierConfig::saveAppearance(KConfigGroup &g, bool notify) const
     g.writeEntry("bottomMargin", bottomMargin, flags);
     g.writeEntry("shelfOpacity", shelfOpacity, flags);
     g.writeEntry("visibility", dodge ? QStringLiteral("dodge") : QStringLiteral("always"), flags);
+    g.writeEntry("shelfStyle", trueGlass ? QStringLiteral("glass") : QStringLiteral("frosted"), flags);
     g.writeEntry("screen", screen, flags);
 }
 

@@ -81,6 +81,23 @@ private Q_SLOTS:
         QCOMPARE(after.launchers, (QStringList{QStringLiteral("applications:a.desktop"), QStringLiteral("applications:b.desktop")}));
     }
 
+    // the shelf style survives a save and load, and is not part of what Reset keeps
+    void shelfStyleRoundTrip()
+    {
+        {
+            SettingsModel model;
+            QVERIFY(!model.trueGlass());
+            model.setTrueGlass(true);
+        } // saved on destruction
+        KConfig c(QStringLiteral("pierrc"));
+        QCOMPARE(group(c).readEntry("shelfStyle", QString()), QStringLiteral("glass"));
+        QVERIFY(PierConfig::load(group(c)).trueGlass);
+        SettingsModel model;
+        QVERIFY(model.trueGlass());
+        model.resetToDefaults();
+        QVERIFY(!model.trueGlass());
+    }
+
     // a hand-edited pierrc cannot push the layout outside what it can draw
     void loadClampsHandEdits()
     {

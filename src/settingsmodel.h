@@ -24,6 +24,8 @@ class SettingsModel : public QObject
     Q_PROPERTY(double bottomMargin READ bottomMargin WRITE setBottomMargin NOTIFY changed)
     Q_PROPERTY(double shelfOpacity READ shelfOpacity WRITE setShelfOpacity NOTIFY changed)
     Q_PROPERTY(bool dodge READ dodge WRITE setDodge NOTIFY changed)
+    Q_PROPERTY(bool trueGlass READ trueGlass WRITE setTrueGlass NOTIFY changed)
+    Q_PROPERTY(bool trueGlassAvailable READ trueGlassAvailable NOTIFY trueGlassAvailableChanged)
     Q_PROPERTY(QString screen READ screen WRITE setScreen NOTIFY changed)
     Q_PROPERTY(QStringList screens READ screens CONSTANT)
 
@@ -39,6 +41,8 @@ public:
     double bottomMargin() const { return m_c.bottomMargin; }
     double shelfOpacity() const { return m_c.shelfOpacity; }
     bool dodge() const { return m_c.dodge; }
+    bool trueGlass() const { return m_c.trueGlass; }
+    bool trueGlassAvailable() const { return m_glassAvailable; }
     QString screen() const { return m_c.screen; }
     QStringList screens() const; // output names; "" = primary
 
@@ -50,12 +54,18 @@ public:
     void setBottomMargin(double v) { set(m_c.bottomMargin, v); }
     void setShelfOpacity(double v) { set(m_c.shelfOpacity, v); }
     void setDodge(bool v);
+    void setTrueGlass(bool v);
     void setScreen(const QString &v);
 
     Q_INVOKABLE void resetToDefaults();
 
 Q_SIGNALS:
     void changed();
+    void trueGlassAvailableChanged();
+
+private Q_SLOTS:
+    void checkGlass();     // ask the True Glass effect whether it is there
+    void onGlassStopped(); // it announced it is unloading
 
 private:
     void set(double &field, double value);
@@ -64,6 +74,7 @@ private:
     KSharedConfig::Ptr m_config;
     PierConfig m_c;
     QTimer m_saveTimer;
+    bool m_glassAvailable = false; // the pier_trueglass KWin effect answers
 };
 
 } // namespace pier
