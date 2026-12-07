@@ -1,0 +1,73 @@
+# Builds the Arch and Fedora packages with the same scripts as a local build (packaging/linux), installs
+# and starts them on fresh containers, and on a v* tag attaches them to a draft release.
+# Every day: True Glass for KWin versions the distributions have released since (update-trueglass.sh).
+name: Packages
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:      # the daily job, by hand
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [arch, 'fedora:44', 'fedora:45']
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: packaging/linux/build.sh ${{ matrix.distro }} dist
+      - name: Install and start on a fresh container
+        run: packaging/linux/smoke-test.sh ${{ matrix.distro }} dist smoke
+      - id: name
+        run: echo "name=pier-$(echo '${{ matrix.distro }}' | tr -d :)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.name.outputs.name }}
+          path: dist/
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist && sha256sum pier-dock* > SHA256SUMS
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Pier ${TAG#v}" --notes ""
+          gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" --clobber pier-dock* SHA256SUMS
+
+  trueglass:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: trueglass
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0    # the release is built from its tag
+      - name: True Glass for new KWin versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: packaging/linux/update-trueglass.sh arch fedora:44 fedora:45

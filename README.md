@@ -67,9 +67,9 @@ switches by itself when the effect is turned on or off in *System Settings*, *De
 The glass follows the shelf through the zoom and the slide: in a measured sweep, 108 of 109 shelf
 updates reached KWin within 2 ms of the dock frame they belong to.
 
-The effect only runs in the exact KWin version it was built against (KWin's effect API has no stable
-ABI, and a mismatched effect could crash the compositor). After a KWin update it stays off, with a line
-in the journal, and the dock stays Frosted until you rebuild and reinstall it. See [Install](#install).
+KWin only loads an effect built for its exact version. After a KWin update it skips this one (with a
+line in the journal) and the shelf is Frosted until you install the matching package, or rebuild it.
+See [Install](#install).
 
 ## Settings
 
@@ -91,23 +91,53 @@ otherwise after a restart.
 
 ## Install
 
-Requirements (Arch package names): `cmake`, `qt6-base`, `qt6-declarative`, `kconfig`, `kwindowsystem`,
-`kio`, `kirigami`, `qqc2-desktop-style`, `layer-shell-qt`, `plasma-workspace` (for the task model), and
-for True Glass `kwin` (its development files come with the package). Tested with Plasma 6.8 on Wayland.
+Packages for **Arch Linux** (also CachyOS, EndeavourOS) and **Fedora 44 and 45**, x86-64, are on the
+[latest release](https://github.com/TryCoffee/pier/releases/latest). Download `pier-dock` for your
+system and, if you want True Glass, the `pier-dock-trueglass` with your KWin version in its name
+(`kwin_wayland --version`). Then:
+
+```sh
+sudo pacman -U ~/Downloads/pier-dock-*-x86_64.pkg.tar.zst               # Arch
+sudo dnf install ~/Downloads/pier-dock-*.fc$(rpm -E %fedora).x86_64.rpm  # Fedora
+```
+
+and start the dock, now and with every session:
+
+```sh
+systemctl --user enable --now pier
+```
+
+KWin picks True Glass up at the next login; then choose it in Dock Settings under *Shelf*, *Style*.
+
+**Updates.** There is no package repository, so new versions come from the release page too:
+
+- *True Glass* needs a new package after every KWin update, even a small one (6.8.3 to 6.8.4). They are
+  built automatically, usually within a day of your distribution's update. Until you install it the shelf
+  is simply Frosted.
+- *The dock* works with every release of the Plasma series it was built for (6.8.x). On a newer series it
+  does not start and a notification says it needs an update.
+
+Neither ever holds back a system update. To remove Pier: `systemctl --user disable --now pier`, then
+remove the packages (`pier-dock`, `pier-dock-trueglass`).
+
+The packages are called `pier-dock` because `pier` in the AUR is another program.
+
+### Build from source
+
+Requirements (Arch package names): `cmake`, `qt6-base`, `qt6-declarative`, `kconfig`, `kitemmodels`,
+`kwindowsystem`, `kio`, `kirigami`, `qqc2-desktop-style`, `layer-shell-qt`, `plasma-workspace` (for the
+task model), and for True Glass `kwin`, `extra-cmake-modules`, `vulkan-headers` and `vulkan-icd-loader`
+(KWin's CMake files ask for them). Needs Plasma 6.8 on Wayland.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_INSTALL_PREFIX=$HOME/.local
 cmake --build build && build/test_layout && build/test_settings
 cmake --install build
+systemctl --user daemon-reload && systemctl --user enable --now pier
 ```
 
-This installs `~/.local/bin/pier` and two desktop files in `~/.local/share/applications` (the dock
-itself, hidden, and *Dock Settings*). Start it with your session and restart it if it crashes:
-
-```sh
-install -Dm644 packaging/pier.service ~/.config/systemd/user/pier.service
-systemctl --user enable --now pier.service
-```
+This installs `~/.local/bin/pier`, its user service and two desktop files (the dock itself, hidden, and
+*Dock Settings*). Rebuild it after an update to a new Plasma series.
 
 **True Glass** is built along with the dock whenever KWin's development files are found
 (`-DPIER_TRUEGLASS=OFF` skips it). KWin loads effects from Qt's plugin folder, so with a `~/.local`
@@ -118,8 +148,22 @@ sudo install -Dm755 build/effect/pier_trueglass.so /usr/lib/qt6/plugins/kwin/eff
 qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.loadEffect pier_trueglass
 ```
 
-Repeat both after every KWin update (`cmake --build build` first). To remove it: delete the file, then
+(Fedora: `/usr/lib64/qt6/...` and `qdbus-qt6`.) Repeat after every KWin update, `cmake --build build`
+first. To remove it: delete the file, then
 `qdbus6 org.kde.KWin /Effects org.kde.kwin.Effects.unloadEffect pier_trueglass`.
+
+**Going from your own build to the packages:** remove `~/.local/bin/pier`,
+`~/.local/share/applications/pier.desktop`, `pier-settings.desktop` next to it and any `pier.service`
+in `~/.config/systemd/user` or `~/.local/share/systemd/user`; they take precedence over the packages'.
+Your settings in `~/.config/pierrc` stay.
+
+### Build the packages
+
+`packaging/linux/build.sh arch` (or `fedora:44`, `fedora:45`) builds both packages in a fresh container
+into `dist/`, and `packaging/linux/smoke-test.sh arch dist` installs them on another one and starts the
+dock. Only docker is needed.
+
+### Notes
 
 Logs: `journalctl --user -u pier`. Pier goes well with the
 [Archipelago theme](https://github.com/TryCoffee/archipelago-kde), whose top bar it complements.

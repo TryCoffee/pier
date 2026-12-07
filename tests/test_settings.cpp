@@ -3,6 +3,7 @@
 // (deleted on exit), offscreen and without a session bus, so it never touches the real pierrc,
 // the home directory or the running dock.
 #include "pierconfig.h"
+#include "plasmaversion.h"
 #include "settingsmodel.h"
 
 #include <KConfig>
@@ -96,6 +97,19 @@ private Q_SLOTS:
         QVERIFY(model.trueGlass());
         model.resetToDefaults();
         QVERIFY(!model.trueGlass());
+    }
+
+    // patch releases of a Plasma series fit each other, the next series and its betas do not
+    void plasmaSeriesRule()
+    {
+        const auto series = [](const char *v) { return plasmaSeries(QString::fromLatin1(v)); };
+        QCOMPARE(series("6.8.4"), series("6.8.0"));
+        QVERIFY(series("6.8.4") != series("6.7.5"));
+        QVERIFY(series("6.8.4") != series("6.8.90"));
+        QCOMPARE(series("6.8.90"), series("6.9.0"));
+        QVERIFY(series("6.9.0") != series("7.9.0"));
+        QVERIFY(series("").isNull());
+        QVERIFY(series("6").isNull());
     }
 
     // a hand-edited pierrc cannot push the layout outside what it can draw

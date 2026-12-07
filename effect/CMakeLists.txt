@@ -13,4 +13,5 @@ target_compile_features(pier_trueglass PRIVATE cxx_std_23)
 set_target_properties(pier_trueglass PROPERTIES PREFIX "")   # KWin plugins have no lib prefix
 
 # KWin looks in Qt's plugin path: with a ~/.local prefix this needs QT_PLUGIN_PATH (see README)
-install(TARGETS pier_trueglass DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/plugins/kwin/effects/plugins)
+# (a component of its own: the packages ship it separately, rebuilt for every KWin release)
+install(TARGETS pier_trueglass DESTINATION ${CMAKE_INSTALL_LIBDIR}/qt6/plugins/kwin/effects/plugins COMPONENT trueglass)

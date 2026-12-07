@@ -3,6 +3,7 @@
 #include "dockbackend.h"
 #include "docklayout.h"
 #include "pierconfig.h"
+#include "plasmaversion.h"
 #include "settingsmodel.h"
 
 #include <KConfigGroup>
@@ -12,9 +13,12 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -28,9 +32,45 @@
 
 #include <cmath>
 
+#include <dlfcn.h>
+#include <link.h>
+
 using namespace pier;
 
 namespace {
+
+// the version of the task library this process has loaded, from its file name (libtaskmanager.so.6.8.4)
+QString taskLibraryVersion()
+{
+    QString version;
+    if (void *lib = dlopen("libtaskmanager.so.6", RTLD_LAZY | RTLD_NOLOAD)) {
+        link_map *map = nullptr;
+        if (dlinfo(lib, RTLD_DI_LINKMAP, &map) == 0 && map) {
+            version = QFileInfo(QFile::decodeName(map->l_name)).canonicalFilePath().section(QStringLiteral(".so."), 1);
+        }
+        dlclose(lib);
+    }
+    return version;
+}
+
+// False (and a notification) when this build is for another Plasma series: it would crash.
+bool fitsThisPlasma()
+{
+    const QVersionNumber built = plasmaSeries(QStringLiteral(PIER_PLASMA_VERSION));
+    const QVersionNumber running = plasmaSeries(taskLibraryVersion());
+    if (built.isNull() || running.isNull() || built == running) {
+        return true;
+    }
+    const QString text = QStringLiteral("This version of Pier is for Plasma %1, and this is Plasma %2. Update Pier to get the dock back.")
+                             .arg(built.toString(), running.toString());
+    qCritical("pier: %s", qPrintable(text));
+    auto call = QDBusMessage::createMethodCall(QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("/org/freedesktop/Notifications"),
+                                               QStringLiteral("org.freedesktop.Notifications"), QStringLiteral("Notify"));
+    call << QStringLiteral("Pier") << 0u << QStringLiteral("preferences-desktop") << QStringLiteral("The dock needs an update") << text
+         << QStringList() << QVariantMap() << 0;
+    QDBusConnection::sessionBus().call(call, QDBus::Block, 10000);
+    return false;
+}
 
 QScreen *pickScreen(const QString &name)
 {
@@ -327,6 +367,10 @@ int main(int argc, char **argv)
         engine.setInitialProperties({{QStringLiteral("settings"), QVariant::fromValue(static_cast<QObject *>(&model))}});
         engine.loadFromModule("Pier", "SettingsWindow");
         return engine.rootObjects().isEmpty() ? 1 : app.exec();
+    }
+
+    if (!fitsThisPlasma()) {
+        return 0; // not a failure: the service must not restart it
     }
 
     KSharedConfig::Ptr config = KSharedConfig::openConfig(QStringLiteral("pierrc"));

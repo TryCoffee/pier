@@ -1,0 +1,43 @@
+# Maintainer: TryCoffee <108859537+TryCoffee@users.noreply.github.com>
+# "pier" is another program in the AUR (a script manager), also with /usr/bin/pier.
+pkgname=pier-dock
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='macOS-style dock for KDE Plasma 6 on Wayland'
+arch=(x86_64)
+url='https://github.com/TryCoffee/pier'
+license=('GPL-3.0-or-later')
+depends=(gcc-libs glibc hicolor-icon-theme kconfig kcoreaddons kio kirigami kitemmodels kservice kwindowsystem
+         layer-shell-qt plasma-workspace qqc2-desktop-style qt6-base qt6-declarative)
+makedepends=(cmake ninja)
+optdepends=('pier-dock-trueglass: the True Glass shelf style (a KWin effect)')
+conflicts=(pier)
+source=("pier-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')  # the tag's archive is made by GitHub; releases list the checksums of the packages
+
+build() {
+  cmake -S "pier-$pkgver" -B build -G Ninja \
+    -DCMAKE_BUILD_TYPE=None \
+    -DCMAKE_INSTALL_PREFIX=/usr \
+    -DPIER_SYSTEMD_USER_DIR=lib/systemd/user \
+    -DPIER_PORTABLE_QML=ON \
+    -DPIER_TRUEGLASS=OFF
+  cmake --build build
+}
+
+check() {
+  ctest --test-dir build --output-on-failure
+}
+
+package() {
+  # Qt's symbols are versioned per minor release; Plasma's task library keeps its interface within a
+  # series (6.8.x). No upper limit: the dock itself says when it is too old for a newer Plasma, and
+  # must never hold back a system upgrade.
+  local qt plasma
+  qt=$(pacman -Q qt6-base | cut -d' ' -f2)
+  plasma=$(pacman -Q plasma-workspace | grep -oE '[0-9]+\.[0-9]+' | head -1)
+  depends=("${depends[@]/%qt6-base/qt6-base>=${qt%-*}}")
+  depends=("${depends[@]/%plasma-workspace/plasma-workspace>=$plasma}")
+  DESTDIR="$pkgdir" cmake --install build
+  install -Dm644 "pier-$pkgver/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

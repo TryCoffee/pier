@@ -30,6 +30,12 @@ qt_add_qml_module(pier
     VERSION 1.0
     QML_FILES qml/Dock.qml qml/SettingsWindow.qml
 )
+# By default Qt compiles the QML to C++ that calls Qt's private API: such a binary may not start on
+# another Qt minor release. For packages: bytecode only, which a newer Qt recompiles from the source.
+option(PIER_PORTABLE_QML "Keep the binary off Qt's private API (for distribution packages)" OFF)
+if(PIER_PORTABLE_QML)
+    set_target_properties(pier PROPERTIES QT_QMLCACHEGEN_ARGUMENTS "--only-bytecode")
+endif()
 target_link_libraries(pier PRIVATE
     pier_core
     Qt6::Quick Qt6::Qml Qt6::Widgets Qt6::DBus
@@ -38,12 +44,18 @@ target_link_libraries(pier PRIVATE
     PW::LibTaskManager
 )
 target_compile_options(pier PRIVATE -Wall -Wextra)
+target_compile_definitions(pier PRIVATE PIER_PLASMA_VERSION="${LibTaskManager_VERSION}")
 install(TARGETS pier RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 # absolute Exec: ~/.local/bin is not on the Plasma session's PATH
 configure_file(packaging/pier.desktop.in pier.desktop @ONLY)
 configure_file(packaging/pier-settings.desktop.in pier-settings.desktop @ONLY)
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/pier.desktop ${CMAKE_CURRENT_BINARY_DIR}/pier-settings.desktop
         DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+# the user service: share/systemd/user is searched under ~/.local, /usr/local and /usr alike; the
+# distribution packages pass lib/systemd/user
+set(PIER_SYSTEMD_USER_DIR ${CMAKE_INSTALL_DATADIR}/systemd/user CACHE STRING "Where the systemd user unit goes")
+configure_file(packaging/pier.service.in pier.service @ONLY)
+install(FILES ${CMAKE_CURRENT_BINARY_DIR}/pier.service DESTINATION ${PIER_SYSTEMD_USER_DIR})
 
 # True Glass: a small KWin effect (only built when KWin's development files are installed)
 option(PIER_TRUEGLASS "Build the True Glass KWin effect" ON)
